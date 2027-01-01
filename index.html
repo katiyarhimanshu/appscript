@@ -1,11 +1,11 @@
-
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <base target="_top">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-
+  <title>Faculty Academic Data Collection</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       font-family: Arial, sans-serif;
       background: #f1f4f9;
@@ -13,7 +13,6 @@
       padding: 20px;
       color: #263238;
     }
-
     .container {
       max-width: 650px;
       margin: auto;
@@ -22,27 +21,15 @@
       border-radius: 12px;
       box-shadow: 0 2px 12px #0001;
     }
-
-    h2 {
-      color: #174ea6;
-      text-align: center;
-    }
-
+    h2 { color: #174ea6; text-align: center; }
     h3 {
       color: #174ea6;
       border-bottom: 1px solid #ddd;
       padding-bottom: 8px;
       margin-top: 25px;
     }
-
-    label {
-      display: block;
-      font-weight: bold;
-      margin-top: 17px;
-    }
-
+    label { display: block; font-weight: bold; margin-top: 17px; }
     input, select {
-      box-sizing: border-box;
       width: 100%;
       padding: 12px;
       margin-top: 7px;
@@ -51,338 +38,454 @@
       font-size: 15px;
       background: white;
     }
-
     button {
       width: 100%;
       padding: 14px;
       margin-top: 22px;
       background: #174ea6;
       color: white;
-      border: none;
+      border: 0;
       border-radius: 6px;
       font-size: 16px;
       cursor: pointer;
     }
-
-    button:disabled {
-      opacity: 0.6;
-      cursor: wait;
-    }
-
-    .hidden {
-      display: none;
-    }
-
+    button:disabled { opacity: .6; cursor: wait; }
+    .hidden { display: none; }
     #message {
       margin-top: 18px;
       padding: 12px;
       border-radius: 6px;
       display: none;
     }
-
-    .success {
-      background: #e4f5e9;
-      color: #137333;
-    }
-
-    .error {
-      background: #fce8e6;
-      color: #c5221f;
-    }
-
-    .note {
-      font-size: 13px;
-      color: #666;
-    }
+    .success { background: #e4f5e9; color: #137333; }
+    .error { background: #fce8e6; color: #c5221f; }
+    .note { font-size: 13px; color: #666; line-height: 1.45; }
+    .loading { color: #666; font-size: 13px; margin-top: 8px; }
   </style>
 </head>
-
 <body>
 <div class="container">
-
   <h2>Faculty Academic Data Collection</h2>
   <p class="note">
-    Please enter correct details. Date of Birth verification
-    is mandatory before submitting academic information.
+    Please enter correct details. Date of Birth verification is mandatory
+    before submitting academic information.
   </p>
 
-  <form id="facultyForm" onsubmit="submitForm(event)">
-
+  <form id="facultyForm">
     <h3>Section 1: Mobile Number</h3>
-
-    <label>Mobile Number *</label>
-    <input id="mobile" type="tel"
-      maxlength="10" inputmode="numeric"
-      pattern="[6-9][0-9]{9}"
-      placeholder="Enter 10-digit mobile number" required>
+    <label for="mobile">Mobile Number *</label>
+    <input id="mobile" type="tel" maxlength="10" inputmode="numeric"
+      pattern="[6-9][0-9]{9}" placeholder="Enter 10-digit mobile number" required>
 
     <h3>Section 2: Faculty Identification</h3>
-
-    <label>Select Name Type *</label>
-    <select id="type" required onchange="updateNames()">
+    <label for="type">Select Name Type *</label>
+    <select id="type" required>
       <option value="">Select</option>
       <option value="NAME">NAME</option>
       <option value="FATHER">FATHER'S NAME</option>
     </select>
 
-    <label>Select Name *</label>
+    <label for="selectedName">Select Name *</label>
     <select id="selectedName" required>
-      <option value="">Select Name Type First</option>
+      <option value="">Loading faculty list...</option>
     </select>
+    <div id="loadingStatus" class="loading" aria-live="polite"></div>
 
-    <label>Date of Birth *</label>
+    <label for="dob">Date of Birth *</label>
     <input id="dob" type="date" required>
 
-    <button type="button" id="verifyBtn"
-      onclick="verifyDOB()">
-      Verify Date of Birth
-    </button>
+    <button type="button" id="verifyBtn">Verify Date of Birth</button>
 
-    <div id="academicSection" class="hidden">
-
+    <section id="academicSection" class="hidden">
       <h3>Section 3: Academic and Research Activities</h3>
-
       <div id="questions"></div>
+      <button type="submit" id="submitBtn">Submit Faculty Data</button>
+    </section>
 
-      <button type="submit" id="submitBtn">
-        Submit Faculty Data
-      </button>
-
-    </div>
-
-    <div id="message"></div>
-
+    <div id="message" role="status" aria-live="polite"></div>
   </form>
+
+  <!-- Used only when this page is hosted outside Google Apps Script (e.g. GitHub Pages). -->
+  <iframe name="facultyApiFrame" id="facultyApiFrame" class="hidden"
+    title="Faculty submission response"></iframe>
 </div>
 
 <script>
+(function () {
+  'use strict';
 
-let facultyData = null;
-let verified = false;
+  // Keep this URL pointed at the deployed Apps Script web app (/exec).
+  const API_URL = 'https://script.google.com/macros/s/AKfycbw1q5YXEGHDkraiqe_JiuYaUOE2Ii_xGjELgXR9wyckxlMdjLlHLSGzZM09OGmTpjgYTQ/exec';
 
-const numberQuestions = [
-  'PhD Completed by Faculty',
-  'FDP/Conferences Organized',
-  'FDP/Conferences Attended',
-  'PhD Students Guided (Awarded)',
-  'Patents Published',
-  'Patents Granted',
-  'SCI Papers',
-  'Non-SCI Papers / Scopus',
-  'Published Book Chapters',
-  'GATE Qualified',
-  'Students Placed',
-  'Placed in Govt./PSU',
-  'Internship',
-  'Industry Visit'
-];
+  const numberQuestions = [
+    'PhD Completed by Faculty',
+    'FDP/Conferences Organized',
+    'FDP/Conferences Attended',
+    'PhD Students Guided (Awarded)',
+    'Patents Published',
+    'Patents Granted',
+    'SCI Papers',
+    'Non-SCI Papers / Scopus',
+    'Published Book Chapters',
+    'GATE Qualified',
+    'Students Placed',
+    'Placed in Govt./PSU',
+    'Internship',
+    'Industry Visit'
+  ];
 
-google.script.run
-  .withSuccessHandler(data => {
-    facultyData = data;
-  })
-  .withFailureHandler(showError)
-  .getFacultyNames();
+  let facultyData = null;
+  let verified = false;
+  let pendingRequestId = null;
+  let pendingResolve = null;
+  let pendingReject = null;
+  let requestTimer = null;
 
-function updateNames() {
+  const $ = id => document.getElementById(id);
+  const isAppsScript = !!(window.google && google.script && google.script.run);
 
-  verified = false;
-  document.getElementById('academicSection')
-    .classList.add('hidden');
+  function showMessage(message, kind) {
+    const box = $('message');
+    box.style.display = 'block';
+    box.className = kind;
+    box.textContent = message;
+  }
 
-  const type = document.getElementById('type').value;
-  const select = document.getElementById('selectedName');
+  function clearMessage() {
+    $('message').style.display = 'none';
+    $('message').textContent = '';
+  }
 
-  select.innerHTML = '<option value="">Select Name</option>';
+  function invalidateVerification() {
+    verified = false;
+    $('academicSection').classList.add('hidden');
+  }
 
-  if (!facultyData || !type) return;
+  function loadNamesFromGitHubPage() {
+    return new Promise((resolve, reject) => {
+      const callbackName = '__facultyNamesCallback_' +
+        Date.now() + '_' + Math.floor(Math.random() * 1000000);
+      const script = document.createElement('script');
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error('Timed out while loading faculty names. Check the Apps Script deployment and URL.'));
+      }, 20000);
 
-  const list = type === 'NAME'
-    ? facultyData.names
-    : facultyData.fathers;
+      function cleanup() {
+        clearTimeout(timeout);
+        delete window[callbackName];
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
 
-  list.forEach(name => {
-    const option = document.createElement('option');
-    option.value = name;
-    option.textContent = name;
-    select.appendChild(option);
+      window[callbackName] = data => {
+        cleanup();
+        resolve(data);
+      };
+
+      script.onerror = () => {
+        cleanup();
+        reject(new Error('Could not contact the Apps Script API. Check that the web app is deployed for access by anyone.'));
+      };
+
+      script.src = API_URL + '?action=getFacultyNames&callback=' +
+        encodeURIComponent(callbackName) + '&_=' + Date.now();
+      document.head.appendChild(script);
+    });
+  }
+
+  function postToAppsScript(action, payload) {
+    return new Promise((resolve, reject) => {
+      const requestId = 'req_' + Date.now() + '_' +
+        Math.floor(Math.random() * 1000000);
+
+      pendingRequestId = requestId;
+      pendingResolve = resolve;
+      pendingReject = reject;
+
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = API_URL;
+      form.target = 'facultyApiFrame';
+      form.style.display = 'none';
+
+      const actionInput = document.createElement('input');
+      actionInput.name = 'action';
+      actionInput.value = action;
+
+      const payloadInput = document.createElement('input');
+      payloadInput.name = 'payload';
+      payload.requestId = requestId;
+      payloadInput.value = JSON.stringify(payload);
+
+      form.appendChild(actionInput);
+      form.appendChild(payloadInput);
+      document.body.appendChild(form);
+
+      requestTimer = setTimeout(() => {
+        finishPending(new Error('The Apps Script server did not respond. Please check deployment access and try again.'));
+      }, 30000);
+
+      form.submit();
+      form.remove();
+    });
+  }
+
+  function finishPending(error, result) {
+    if (!pendingRequestId) return;
+    clearTimeout(requestTimer);
+    const resolve = pendingResolve;
+    const reject = pendingReject;
+    pendingRequestId = null;
+    pendingResolve = null;
+    pendingReject = null;
+    if (error) reject(error);
+    else resolve(result);
+  }
+
+  window.addEventListener('message', event => {
+    // Accept only messages from the hidden iframe used for this request.
+    if (event.source !== $('facultyApiFrame').contentWindow) return;
+    const message = event.data;
+    if (!message || message.channel !== 'faculty-app-response') return;
+    if (message.requestId !== pendingRequestId) return;
+
+    const result = message.result || {};
+    if (result.success) finishPending(null, result);
+    else finishPending(new Error(result.message || 'The request failed.'));
   });
 
-}
+  function loadFacultyNames() {
+    $('loadingStatus').textContent = 'Loading faculty list...';
 
-function verifyDOB() {
-
-  const mobile = document.getElementById('mobile').value.trim();
-  const type = document.getElementById('type').value;
-  const name = document.getElementById('selectedName').value;
-  const dob = document.getElementById('dob').value;
-
-  verified = false;
-  document.getElementById('academicSection')
-    .classList.add('hidden');
-
-  if (!/^[6-9][0-9]{9}$/.test(mobile)) {
-    showError('Enter a valid 10-digit mobile number.');
-    return;
+    if (isAppsScript) {
+      google.script.run
+        .withSuccessHandler(data => {
+          facultyData = data;
+          populateNames();
+          $('loadingStatus').textContent = '';
+        })
+        .withFailureHandler(error => {
+          $('loadingStatus').textContent = '';
+          showMessage(error.message || 'Unable to load faculty names.', 'error');
+        })
+        .getFacultyNames();
+    } else {
+      loadNamesFromGitHubPage()
+        .then(data => {
+          facultyData = data;
+          populateNames();
+          $('loadingStatus').textContent = '';
+        })
+        .catch(error => {
+          $('loadingStatus').textContent = '';
+          $('selectedName').innerHTML = '<option value="">Faculty list could not be loaded</option>';
+          showMessage(error.message, 'error');
+        });
+    }
   }
 
-  if (!type || !name || !dob) {
-    showError('Please complete all identification fields.');
-    return;
+  function populateNames() {
+    const type = $('type').value;
+    const select = $('selectedName');
+    select.innerHTML = '';
+
+    const first = document.createElement('option');
+    first.value = '';
+    first.textContent = type ? 'Select Name' : 'Select Name Type First';
+    select.appendChild(first);
+
+    if (!facultyData || !type) return;
+
+    const list = type === 'NAME' ? facultyData.names : facultyData.fathers;
+    list.forEach(name => {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
   }
 
-  const button = document.getElementById('verifyBtn');
-  button.disabled = true;
-  button.textContent = 'Verifying...';
+  function updateIdentity() {
+    invalidateVerification();
+    clearMessage();
+    populateNames();
+  }
 
-  google.script.run
-    .withSuccessHandler(result => {
+  function verifyDOB() {
+    clearMessage();
+    invalidateVerification();
 
-      button.disabled = false;
-      button.textContent = 'Verify Date of Birth';
+    const mobile = $('mobile').value.trim();
+    const type = $('type').value;
+    const selectedName = $('selectedName').value;
+    const dob = $('dob').value;
 
+    if (!/^[6-9][0-9]{9}$/.test(mobile)) {
+      showMessage('Enter a valid 10-digit mobile number.', 'error');
+      return;
+    }
+    if (!type || !selectedName || !dob) {
+      showMessage('Please complete all identification fields.', 'error');
+      return;
+    }
+
+    const button = $('verifyBtn');
+    button.disabled = true;
+    button.textContent = 'Verifying...';
+
+    const payload = {type, selectedName, dob};
+
+    const success = () => {
       verified = true;
+      $('academicSection').classList.remove('hidden');
+      showMessage('DOB verified successfully. Please fill in academic details.', 'success');
+    };
 
-      document.getElementById('academicSection')
-        .classList.remove('hidden');
+    const failure = error => {
+      showMessage(error.message || 'DOB verification failed.', 'error');
+    };
 
-      showSuccess('DOB verified successfully. Please fill in academic details.');
-
-    })
-    .withFailureHandler(error => {
-
+    const complete = () => {
       button.disabled = false;
       button.textContent = 'Verify Date of Birth';
-      showError(error.message || 'DOB verification failed.');
+    };
 
-    })
-    .checkFacultyDOB(type, name, dob);
-
-}
-
-function buildQuestions() {
-
-  const container = document.getElementById('questions');
-
-  numberQuestions.forEach((q, i) => {
-
-    const label = document.createElement('label');
-    label.textContent = (i + 1) + '. ' + q;
-
-    const input = document.createElement('input');
-    input.type = 'number';
-    input.min = '0';
-    input.step = '1';
-    input.id = 'q' + i;
-    input.placeholder = 'Enter number (0 if not applicable)';
-
-    container.appendChild(label);
-    container.appendChild(input);
-
-  });
-
-  const label = document.createElement('label');
-  label.textContent = 'IEEE Student Branch';
-
-  const select = document.createElement('select');
-  select.id = 'ieee';
-  select.innerHTML =
-    '<option value="">Select</option>' +
-    '<option value="Yes">Yes</option>' +
-    '<option value="No">No</option>';
-
-  container.appendChild(label);
-  container.appendChild(select);
-
-  const detailLabel = document.createElement('label');
-  detailLabel.textContent = 'IEEE Student Branch Details';
-
-  const details = document.createElement('input');
-  details.type = 'text';
-  details.id = 'ieeeDetails';
-  details.placeholder = 'Enter details if applicable';
-
-  container.appendChild(detailLabel);
-  container.appendChild(details);
-
-}
-
-function submitForm(event) {
-
-  event.preventDefault();
-
-  if (!verified) {
-    showError('Please verify your DOB first.');
-    return;
+    if (isAppsScript) {
+      google.script.run
+        .withSuccessHandler(result => { complete(); success(result); })
+        .withFailureHandler(error => { complete(); failure(error); })
+        .checkFacultyDOB(type, selectedName, dob);
+    } else {
+      postToAppsScript('verifyDOB', payload)
+        .then(result => { complete(); success(result); })
+        .catch(error => { complete(); failure(error); });
+    }
   }
 
-  const responses = {};
+  function buildQuestions() {
+    const container = $('questions');
+    container.innerHTML = '';
 
-  numberQuestions.forEach((q, i) => {
-    responses[q] = document.getElementById('q' + i).value;
+    numberQuestions.forEach((question, index) => {
+      const label = document.createElement('label');
+      label.htmlFor = 'q' + index;
+      label.textContent = (index + 1) + '. ' + question;
+
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.step = '1';
+      input.id = 'q' + index;
+      input.placeholder = 'Enter number (0 if not applicable)';
+
+      container.appendChild(label);
+      container.appendChild(input);
+    });
+
+    const ieeeLabel = document.createElement('label');
+    ieeeLabel.htmlFor = 'ieee';
+    ieeeLabel.textContent = 'IEEE Student Branch';
+
+    const ieeeSelect = document.createElement('select');
+    ieeeSelect.id = 'ieee';
+    ieeeSelect.innerHTML =
+      '<option value="">Select</option>' +
+      '<option value="Yes">Yes</option>' +
+      '<option value="No">No</option>';
+
+    container.appendChild(ieeeLabel);
+    container.appendChild(ieeeSelect);
+
+    const detailsLabel = document.createElement('label');
+    detailsLabel.htmlFor = 'ieeeDetails';
+    detailsLabel.textContent = 'IEEE Student Branch Details';
+
+    const details = document.createElement('input');
+    details.type = 'text';
+    details.id = 'ieeeDetails';
+    details.placeholder = 'Enter details if applicable';
+
+    container.appendChild(detailsLabel);
+    container.appendChild(details);
+  }
+
+  function collectFormData() {
+    const responses = {};
+    numberQuestions.forEach((question, index) => {
+      responses[question] = $('q' + index).value;
+    });
+    responses['IEEE Student Branch'] = $('ieee').value;
+    responses['IEEE Student Branch Details'] = $('ieeeDetails').value;
+
+    return {
+      mobile: $('mobile').value.trim(),
+      type: $('type').value,
+      selectedName: $('selectedName').value,
+      dob: $('dob').value,
+      responses: responses
+    };
+  }
+
+  function submitForm(event) {
+    event.preventDefault();
+    clearMessage();
+
+    if (!verified) {
+      showMessage('Please verify your Date of Birth first.', 'error');
+      return;
+    }
+
+    const data = collectFormData();
+    const button = $('submitBtn');
+    button.disabled = true;
+    button.textContent = 'Submitting...';
+
+    const success = result => {
+      showMessage(result.message || 'Your faculty data has been submitted successfully.', 'success');
+      $('facultyForm').reset();
+      invalidateVerification();
+      populateNames();
+    };
+
+    const failure = error => {
+      showMessage(error.message || 'Submission failed. Please try again.', 'error');
+    };
+
+    const complete = () => {
+      button.disabled = false;
+      button.textContent = 'Submit Faculty Data';
+    };
+
+    if (isAppsScript) {
+      google.script.run
+        .withSuccessHandler(result => { complete(); success(result); })
+        .withFailureHandler(error => { complete(); failure(error); })
+        .submitFacultyData(data);
+    } else {
+      postToAppsScript('submitFacultyData', data)
+        .then(result => { complete(); success(result); })
+        .catch(error => { complete(); failure(error); });
+    }
+  }
+
+  $('type').addEventListener('change', updateIdentity);
+  $('selectedName').addEventListener('change', () => {
+    invalidateVerification();
+    clearMessage();
   });
+  $('dob').addEventListener('change', () => {
+    invalidateVerification();
+    clearMessage();
+  });
+  $('mobile').addEventListener('input', () => {
+    invalidateVerification();
+  });
+  $('verifyBtn').addEventListener('click', verifyDOB);
+  $('facultyForm').addEventListener('submit', submitForm);
 
-  responses['IEEE Student Branch'] =
-    document.getElementById('ieee').value;
-
-  responses['IEEE Student Branch Details'] =
-    document.getElementById('ieeeDetails').value;
-
-  const data = {
-    mobile: document.getElementById('mobile').value.trim(),
-    type: document.getElementById('type').value,
-    selectedName: document.getElementById('selectedName').value,
-    dob: document.getElementById('dob').value,
-    responses: responses
-  };
-
-  const button = document.getElementById('submitBtn');
-  button.disabled = true;
-  button.textContent = 'Submitting...';
-
-  google.script.run
-    .withSuccessHandler(result => {
-
-      showSuccess(result.message);
-      document.getElementById('facultyForm').reset();
-
-      verified = false;
-      document.getElementById('academicSection')
-        .classList.add('hidden');
-
-      button.disabled = false;
-      button.textContent = 'Submit Faculty Data';
-
-      updateNames();
-
-    })
-    .withFailureHandler(error => {
-
-      button.disabled = false;
-      button.textContent = 'Submit Faculty Data';
-      showError(error.message || 'Submission failed.');
-
-    })
-    .submitFacultyData(data);
-
-}
-
-function showSuccess(message) {
-  const box = document.getElementById('message');
-  box.style.display = 'block';
-  box.className = 'success';
-  box.textContent = message;
-}
-
-function showError(message) {
-  const box = document.getElementById('message');
-  box.style.display = 'block';
-  box.className = 'error';
-  box.textContent = message;
-}
-
-buildQuestions();
-
+  buildQuestions();
+  loadFacultyNames();
+})();
 </script>
 </body>
 </html>
