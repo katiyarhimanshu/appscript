@@ -1,0 +1,388 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f1f4f9;
+      margin: 0;
+      padding: 20px;
+      color: #263238;
+    }
+
+    .container {
+      max-width: 650px;
+      margin: auto;
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px #0001;
+    }
+
+    h2 {
+      color: #174ea6;
+      text-align: center;
+    }
+
+    h3 {
+      color: #174ea6;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 8px;
+      margin-top: 25px;
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin-top: 17px;
+    }
+
+    input, select {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 12px;
+      margin-top: 7px;
+      border: 1px solid #bbb;
+      border-radius: 6px;
+      font-size: 15px;
+      background: white;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 22px;
+      background: #174ea6;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    #message {
+      margin-top: 18px;
+      padding: 12px;
+      border-radius: 6px;
+      display: none;
+    }
+
+    .success {
+      background: #e4f5e9;
+      color: #137333;
+    }
+
+    .error {
+      background: #fce8e6;
+      color: #c5221f;
+    }
+
+    .note {
+      font-size: 13px;
+      color: #666;
+    }
+  </style>
+</head>
+
+<body>
+<div class="container">
+
+  <h2>Faculty Academic Data Collection</h2>
+  <p class="note">
+    Please enter correct details. Date of Birth verification
+    is mandatory before submitting academic information.
+  </p>
+
+  <form id="facultyForm" onsubmit="submitForm(event)">
+
+    <h3>Section 1: Mobile Number</h3>
+
+    <label>Mobile Number *</label>
+    <input id="mobile" type="tel"
+      maxlength="10" inputmode="numeric"
+      pattern="[6-9][0-9]{9}"
+      placeholder="Enter 10-digit mobile number" required>
+
+    <h3>Section 2: Faculty Identification</h3>
+
+    <label>Select Name Type *</label>
+    <select id="type" required onchange="updateNames()">
+      <option value="">Select</option>
+      <option value="NAME">NAME</option>
+      <option value="FATHER">FATHER'S NAME</option>
+    </select>
+
+    <label>Select Name *</label>
+    <select id="selectedName" required>
+      <option value="">Select Name Type First</option>
+    </select>
+
+    <label>Date of Birth *</label>
+    <input id="dob" type="date" required>
+
+    <button type="button" id="verifyBtn"
+      onclick="verifyDOB()">
+      Verify Date of Birth
+    </button>
+
+    <div id="academicSection" class="hidden">
+
+      <h3>Section 3: Academic and Research Activities</h3>
+
+      <div id="questions"></div>
+
+      <button type="submit" id="submitBtn">
+        Submit Faculty Data
+      </button>
+
+    </div>
+
+    <div id="message"></div>
+
+  </form>
+</div>
+
+<script>
+
+let facultyData = null;
+let verified = false;
+
+const numberQuestions = [
+  'PhD Completed by Faculty',
+  'FDP/Conferences Organized',
+  'FDP/Conferences Attended',
+  'PhD Students Guided (Awarded)',
+  'Patents Published',
+  'Patents Granted',
+  'SCI Papers',
+  'Non-SCI Papers / Scopus',
+  'Published Book Chapters',
+  'GATE Qualified',
+  'Students Placed',
+  'Placed in Govt./PSU',
+  'Internship',
+  'Industry Visit'
+];
+
+google.script.run
+  .withSuccessHandler(data => {
+    facultyData = data;
+  })
+  .withFailureHandler(showError)
+  .getFacultyNames();
+
+function updateNames() {
+
+  verified = false;
+  document.getElementById('academicSection')
+    .classList.add('hidden');
+
+  const type = document.getElementById('type').value;
+  const select = document.getElementById('selectedName');
+
+  select.innerHTML = '<option value="">Select Name</option>';
+
+  if (!facultyData || !type) return;
+
+  const list = type === 'NAME'
+    ? facultyData.names
+    : facultyData.fathers;
+
+  list.forEach(name => {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name;
+    select.appendChild(option);
+  });
+
+}
+
+function verifyDOB() {
+
+  const mobile = document.getElementById('mobile').value.trim();
+  const type = document.getElementById('type').value;
+  const name = document.getElementById('selectedName').value;
+  const dob = document.getElementById('dob').value;
+
+  verified = false;
+  document.getElementById('academicSection')
+    .classList.add('hidden');
+
+  if (!/^[6-9][0-9]{9}$/.test(mobile)) {
+    showError('Enter a valid 10-digit mobile number.');
+    return;
+  }
+
+  if (!type || !name || !dob) {
+    showError('Please complete all identification fields.');
+    return;
+  }
+
+  const button = document.getElementById('verifyBtn');
+  button.disabled = true;
+  button.textContent = 'Verifying...';
+
+  google.script.run
+    .withSuccessHandler(result => {
+
+      button.disabled = false;
+      button.textContent = 'Verify Date of Birth';
+
+      verified = true;
+
+      document.getElementById('academicSection')
+        .classList.remove('hidden');
+
+      showSuccess('DOB verified successfully. Please fill in academic details.');
+
+    })
+    .withFailureHandler(error => {
+
+      button.disabled = false;
+      button.textContent = 'Verify Date of Birth';
+      showError(error.message || 'DOB verification failed.');
+
+    })
+    .checkFacultyDOB(type, name, dob);
+
+}
+
+function buildQuestions() {
+
+  const container = document.getElementById('questions');
+
+  numberQuestions.forEach((q, i) => {
+
+    const label = document.createElement('label');
+    label.textContent = (i + 1) + '. ' + q;
+
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.step = '1';
+    input.id = 'q' + i;
+    input.placeholder = 'Enter number (0 if not applicable)';
+
+    container.appendChild(label);
+    container.appendChild(input);
+
+  });
+
+  const label = document.createElement('label');
+  label.textContent = 'IEEE Student Branch';
+
+  const select = document.createElement('select');
+  select.id = 'ieee';
+  select.innerHTML =
+    '<option value="">Select</option>' +
+    '<option value="Yes">Yes</option>' +
+    '<option value="No">No</option>';
+
+  container.appendChild(label);
+  container.appendChild(select);
+
+  const detailLabel = document.createElement('label');
+  detailLabel.textContent = 'IEEE Student Branch Details';
+
+  const details = document.createElement('input');
+  details.type = 'text';
+  details.id = 'ieeeDetails';
+  details.placeholder = 'Enter details if applicable';
+
+  container.appendChild(detailLabel);
+  container.appendChild(details);
+
+}
+
+function submitForm(event) {
+
+  event.preventDefault();
+
+  if (!verified) {
+    showError('Please verify your DOB first.');
+    return;
+  }
+
+  const responses = {};
+
+  numberQuestions.forEach((q, i) => {
+    responses[q] = document.getElementById('q' + i).value;
+  });
+
+  responses['IEEE Student Branch'] =
+    document.getElementById('ieee').value;
+
+  responses['IEEE Student Branch Details'] =
+    document.getElementById('ieeeDetails').value;
+
+  const data = {
+    mobile: document.getElementById('mobile').value.trim(),
+    type: document.getElementById('type').value,
+    selectedName: document.getElementById('selectedName').value,
+    dob: document.getElementById('dob').value,
+    responses: responses
+  };
+
+  const button = document.getElementById('submitBtn');
+  button.disabled = true;
+  button.textContent = 'Submitting...';
+
+  google.script.run
+    .withSuccessHandler(result => {
+
+      showSuccess(result.message);
+      document.getElementById('facultyForm').reset();
+
+      verified = false;
+      document.getElementById('academicSection')
+        .classList.add('hidden');
+
+      button.disabled = false;
+      button.textContent = 'Submit Faculty Data';
+
+      updateNames();
+
+    })
+    .withFailureHandler(error => {
+
+      button.disabled = false;
+      button.textContent = 'Submit Faculty Data';
+      showError(error.message || 'Submission failed.');
+
+    })
+    .submitFacultyData(data);
+
+}
+
+function showSuccess(message) {
+  const box = document.getElementById('message');
+  box.style.display = 'block';
+  box.className = 'success';
+  box.textContent = message;
+}
+
+function showError(message) {
+  const box = document.getElementById('message');
+  box.style.display = 'block';
+  box.className = 'error';
+  box.textContent = message;
+}
+
+buildQuestions();
+
+</script>
+</body>
+</html>
